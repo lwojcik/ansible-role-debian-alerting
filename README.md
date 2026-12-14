@@ -1,5 +1,7 @@
 # lwojcik.debian_alerting
 
+[![Build status](https://ci.appveyor.com/api/projects/status/7e3reio1awyd5q1l/branch/main?svg=true)](https://ci.appveyor.com/project/lwojcik/ansible-role-debian-alerting/branch/main)
+
 Alerts by email from a Debian server: an `alert` command for your own scripts, a scheduled report of the server's state, a mail for every SSH login and a mail when auditd records changes you care about.
 
 Supported and tested: Debian 13 (trixie), ansible-core 2.21 or newer.
