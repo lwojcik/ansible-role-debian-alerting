@@ -1,0 +1,55 @@
+#!/bin/sh
+# Managed by Ansible.
+# Usage: alert [--key NAME] <subject> [message]   (the message is read from stdin if omitted)
+#        alert --clear NAME
+# With --key, the same message isn't sent twice in a row; --clear forgets the last one,
+# so a problem that comes back is reported again.
+state=/var/lib/alerting
+to={{ alerting_to | quote }}
+from={{ alerting_from | quote }}
+prefix={{ alerting_subject_prefix | quote }}
+
+usage() {
+    echo "Usage: alert [--key NAME] <subject> [message] | alert --clear NAME" >&2
+    exit 2
+}
+check_name() {
+    case $1 in
+        '' | *[!A-Za-z0-9._-]*) usage ;;
+    esac
+}
+
+if [ "${1:-}" = --clear ]; then
+    check_name "${2:-}"
+    rm -f "$state/alert-$2.sha"
+    exit 0
+fi
+key=
+if [ "${1:-}" = --key ]; then
+    check_name "${2:-}"
+    key=$2
+    shift 2
+fi
+[ $# -gt 0 ] || usage
+subject=$(printf '%s' "$1" | tr -d '\r\n')
+shift
+if [ $# -gt 0 ]; then body=$*; else body=$(cat); fi
+body=$(printf '%s\n' "$body" | head -n {{ alerting_max_lines | int }})
+if [ -n "$key" ]; then
+    sum=$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)
+    [ "$(cat "$state/alert-$key.sha" 2>/dev/null)" = "$sum" ] && exit 0
+fi
+[ -n "$prefix" ] || prefix="[$(hostname)]"
+
+message() {
+    printf 'To: %s\n' "$to"
+    [ -z "$from" ] || printf 'From: %s\n' "$from"
+    printf 'Subject: %s %s\nDate: %s\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\n\n%s\n' \
+        "$prefix" "$subject" "$(date -R)" "$body"
+}
+if message | {{ alerting_sendmail | quote }} -i -t; then
+    [ -n "$key" ] && printf '%s' "$sum" > "$state/alert-$key.sha"
+    exit 0
+fi
+logger -t alert -p auth.err "could not send: $subject"
+exit 1

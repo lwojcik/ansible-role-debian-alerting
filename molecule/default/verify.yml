@@ -1,0 +1,155 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Send through the alert command  # noqa: risky-shell-pipe
+      ansible.builtin.shell: |
+        set -e
+        sent=/var/lib/mail-stand-in/sent
+        count() { grep -c '^=== END ===$' $sent || true; }
+        : >$sent
+        alert "Hello" "World"
+        cp $sent /tmp/first
+        alert --key disk "Disk" "full"
+        alert --key disk "Disk" "full"
+        same=$(count)
+        alert --key disk "Disk" "fuller"
+        changed=$(count)
+        alert --clear disk
+        alert --key disk "Disk" "fuller"
+        cleared=$(count)
+        printf 'from a pipe\n' | alert "Piped"
+        piped=$(count)
+        touch /var/lib/mail-stand-in/fail
+        failed=0; alert --key other "Lost" "message" || failed=$?
+        rm /var/lib/mail-stand-in/fail
+        alert --key other "Lost" "message"
+        retried=$(count)
+        bad=0; alert --key ../x "Subject" "body" 2>/dev/null || bad=$?
+        echo "$same $changed $cleared $piped $failed $retried $bad"
+      register: command
+      changed_when: false
+
+    - name: Read the first message and the host's name
+      ansible.builtin.command: "{{ item }}"
+      loop: [cat /tmp/first, hostname]
+      register: first
+      changed_when: false
+
+    - name: Assert that mail went out once per message, and failures were not remembered
+      ansible.builtin.assert:
+        that:
+          - command.stdout == '2 3 4 5 1 6 2'
+          - "'Args: -i -t' in first.results[0].stdout"
+          - "'To: admin@example.com' in first.results[0].stdout"
+          - "'From:' not in first.results[0].stdout"
+          - "'Subject: [' ~ first.results[1].stdout ~ '] Hello' in first.results[0].stdout"
+          - "'World' in first.results[0].stdout"
+
+    - name: Send the report as its timer does
+      ansible.builtin.shell: |
+        set -e
+        : >/var/lib/mail-stand-in/sent
+        systemctl start alert-report.service
+        cat /var/lib/mail-stand-in/sent
+      register: report
+      changed_when: false
+
+    - name: Assert that the report has its own and the extra lines
+      ansible.builtin.assert:
+        that:
+          - "'] Report' in report.stdout"
+          - "report.stdout is search('Uptime: +up')"
+          - "report.stdout is search('Disk used: +[0-9]+%')"
+          - "report.stdout is search('Answer: +42')"
+          - "report.stdout is search('Two lines: +FIRST')"
+          - "report.stdout is search('Broken: *\\n')"
+          - "'Failed systemd units:' in report.stdout"
+
+    - name: Look at the timers  # noqa: command-instead-of-module
+      ansible.builtin.command: "systemctl is-{{ item }} alert-report.timer alert-audit.timer"
+      loop: [enabled, active]
+      register: timers
+      changed_when: false
+      failed_when: false
+
+    - name: Assert that both timers are on
+      ansible.builtin.assert:
+        that:
+          - timers.results[0].stdout_lines == ['enabled', 'enabled']
+          - timers.results[1].stdout_lines == ['active', 'active']
+
+    - name: Log in over SSH and wait for the mail
+      ansible.builtin.shell: |
+        set -e
+        : >/var/lib/mail-stand-in/sent
+        mkdir -p /root/.ssh
+        rm -f /root/.ssh/test /root/.ssh/test.pub
+        ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/test
+        cp /root/.ssh/test.pub /root/.ssh/authorized_keys
+        ssh -i /root/.ssh/test -o StrictHostKeyChecking=no -o BatchMode=yes root@127.0.0.1 true
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+            grep -q '^=== END ===$' /var/lib/mail-stand-in/sent && break
+            sleep 1
+        done
+        cat /var/lib/mail-stand-in/sent
+      register: login
+      changed_when: false
+
+    - name: Assert that the login was mailed
+      ansible.builtin.assert:
+        that: "'SSH login: root from 127.0.0.1' in login.stdout"
+
+    - name: Check the audit log as it grows
+      ansible.builtin.shell: |
+        set -e
+        sent=/var/lib/mail-stand-in/sent
+        : >$sent
+        audit-event 1 identity
+        alert-audit
+        echo "first: $(grep -c '^=== END ===$' $sent || true)"
+        alert-audit
+        audit-event 2 identity
+        audit-event 3 sudoers
+        audit-event 4 unrelated
+        touch /var/lib/mail-stand-in/fail
+        alert-audit || echo "failed as it should"
+        rm /var/lib/mail-stand-in/fail
+        alert-audit
+        cat $sent
+        : >$sent
+        alert-audit
+        echo "again: $(grep -c '^=== END ===$' $sent || true)"
+      register: audit
+      changed_when: false
+
+    - name: Assert that new events with a listed key were mailed once
+      ansible.builtin.assert:
+        that:
+          - "'first: 0' in audit.stdout"
+          - "'failed as it should' in audit.stdout"
+          - audit.stdout is search('key="?identity')
+          - audit.stdout is search('key="?sudoers')
+          - audit.stdout is not search('key="?unrelated')
+          - audit.stdout is not search(':1\)')
+          - "'again: 0' in audit.stdout"
+
+    - name: Turn the report, the login mails and the audit mails off
+      ansible.builtin.include_role:
+        name: lwojcik.debian_alerting
+      vars:
+        alerting_report_enabled: false
+
+    - name: Look for what should be gone  # noqa: risky-shell-pipe
+      ansible.builtin.shell: |
+        ls /usr/local/sbin/alert* /etc/systemd/system/alert-* /var/lib/alerting/audit-checkpoint* 2>/dev/null
+        grep alert-login /etc/pam.d/sshd
+        systemctl list-timers --all --no-legend | grep -o 'alert-[a-z]*'
+        true
+      register: left
+      changed_when: false
+
+    - name: Assert that only the alert command is left
+      ansible.builtin.assert:
+        that: left.stdout_lines == ['/usr/local/sbin/alert']

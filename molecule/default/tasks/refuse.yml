@@ -1,0 +1,18 @@
+---
+- name: Try settings that cannot work
+  block:
+    - name: Use them
+      ansible.builtin.include_role:
+        name: lwojcik.debian_alerting
+      vars:
+        alerting_to: "{{ settings.alerting_to | default('root') }}"
+        alerting_from: "{{ settings.alerting_from | default('') }}"
+        alerting_sendmail: "{{ settings.alerting_sendmail | default('/usr/sbin/sendmail') }}"
+        alerting_max_lines: "{{ settings.alerting_max_lines | default(200) }}"
+        alerting_report_lines: "{{ settings.alerting_report_lines | default([]) }}"
+        alerting_audit_enabled: "{{ settings.alerting_audit_enabled | default(false) }}"
+        alerting_audit_keys: "{{ settings.alerting_audit_keys | default(['identity']) }}"
+  rescue:
+    - name: Count the refusal
+      ansible.builtin.set_fact:
+        refused: "{{ refused | default(0) | int + 1 }}"

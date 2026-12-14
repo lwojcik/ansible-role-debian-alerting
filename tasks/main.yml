@@ -1,0 +1,64 @@
+---
+- name: Gather the facts needed to check the system
+  ansible.builtin.setup:
+    gather_subset: [min]
+  when: ansible_facts.os_family is not defined
+
+- name: Check that this is a Debian system
+  ansible.builtin.assert:
+    that: ansible_facts.os_family == 'Debian'
+    fail_msg: This role supports Debian only.
+    quiet: true
+
+- name: Check the settings
+  ansible.builtin.include_tasks: check.yml
+
+- name: Install what the scripts use
+  ansible.builtin.apt:
+    name: procps
+    state: present
+    install_recommends: false
+
+- name: Create the state directory
+  ansible.builtin.file:
+    path: /var/lib/alerting
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the alert command
+  ansible.builtin.template:
+    src: alert.j2
+    dest: /usr/local/sbin/alert
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Set up the report
+  ansible.builtin.include_tasks: timer.yml
+  vars:
+    alerting_timer_name: alert-report
+    alerting_timer_enabled: "{{ alerting_report_enabled }}"
+    alerting_timer_description: Server report by email
+    alerting_timer_calendar: "{{ alerting_report_calendar }}"
+    alerting_timer_random_delay: "{{ alerting_report_random_delay }}"
+
+- name: Set up the audit mails
+  ansible.builtin.include_tasks: timer.yml
+  vars:
+    alerting_timer_name: alert-audit
+    alerting_timer_enabled: "{{ alerting_audit_enabled }}"
+    alerting_timer_description: Mail new security-relevant audit events
+    alerting_timer_calendar: "{{ alerting_audit_calendar }}"
+    alerting_timer_random_delay: ""
+
+- name: Forget how far the audit log was read
+  ansible.builtin.file:
+    path: "/var/lib/alerting/{{ item }}"
+    state: absent
+  loop: [audit-checkpoint, audit-checkpoint.before]
+  when: not alerting_audit_enabled | bool
+
+- name: Set up the login mails
+  ansible.builtin.include_tasks: login.yml

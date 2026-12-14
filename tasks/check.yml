@@ -1,0 +1,52 @@
+---
+- name: Check the settings of the mail
+  ansible.builtin.assert:
+    that:
+      - alerting_to is match('^[^\s]+$')
+      - alerting_from is match('^[^\r\n]*$')
+      - alerting_sendmail is match('^/[^\r\n]+$')
+      - alerting_subject_prefix is match('^[^\r\n]*$')
+      - alerting_max_lines | int > 0
+    fail_msg: >-
+      alerting_to is an address or a local name, alerting_sendmail a full path,
+      alerting_max_lines a number above 0, and none of them may contain a line break.
+    quiet: true
+
+- name: Check the report lines
+  ansible.builtin.assert:
+    that:
+      - item.label is match('^[^\r\n]+$')
+      - item.command | trim | length > 0
+    fail_msg: Each of alerting_report_lines needs a label on one line and a command.
+    quiet: true
+  loop: "{{ alerting_report_lines }}"
+  loop_control:
+    label: "{{ item.label }}"
+
+- name: Check the audit keys
+  ansible.builtin.assert:
+    that:
+      - alerting_audit_keys | length > 0
+      - alerting_audit_keys | reject('match', '^[A-Za-z0-9_.-]+$') | list | length == 0
+    fail_msg: alerting_audit_keys needs at least one key, made of letters, digits, '_', '.' and '-'.
+    quiet: true
+  when: alerting_audit_enabled | bool
+
+- name: Look for the programs the role needs
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ [alerting_sendmail] + (['/usr/sbin/ausearch'] if alerting_audit_enabled | bool else []) }}"
+  register: alerting_programs
+
+# With --check, an earlier role in the play may only have reported that it would install them.
+- name: Check that they are there
+  ansible.builtin.assert:
+    that: item.stat.exists
+    fail_msg: >-
+      {{ item.item }} is missing. The role needs a sendmail command (the msmtp-mta package, for one),
+      and auditd for alerting_audit_enabled.
+    quiet: true
+  loop: "{{ alerting_programs.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not ansible_check_mode

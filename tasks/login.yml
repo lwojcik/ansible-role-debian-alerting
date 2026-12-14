@@ -1,0 +1,38 @@
+---
+- name: Install the script for login mails
+  ansible.builtin.template:
+    src: alert-login.j2
+    dest: /usr/local/sbin/alert-login
+    owner: root
+    group: root
+    mode: "0700"
+  when: alerting_login_enabled | bool
+
+- name: Look for sshd's PAM settings
+  ansible.builtin.stat:
+    path: /etc/pam.d/sshd
+  register: alerting_pam
+
+- name: Check that the SSH server is installed
+  ansible.builtin.assert:
+    that: alerting_pam.stat.exists
+    fail_msg: alerting_login_enabled needs the SSH server (openssh-server).
+    quiet: true
+  when:
+    - alerting_login_enabled | bool
+    - not ansible_check_mode
+
+# optional: a mail problem must never block a login.
+- name: Run it for every SSH login, or not
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/sshd
+    regexp: 'pam_exec\.so /usr/local/sbin/alert-login$'
+    line: session optional pam_exec.so /usr/local/sbin/alert-login
+    state: "{{ 'present' if alerting_login_enabled | bool else 'absent' }}"
+  when: alerting_pam.stat.exists
+
+- name: Remove the script for login mails
+  ansible.builtin.file:
+    path: /usr/local/sbin/alert-login
+    state: absent
+  when: not alerting_login_enabled | bool

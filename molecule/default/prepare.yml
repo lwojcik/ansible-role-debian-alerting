@@ -1,0 +1,32 @@
+---
+- name: Prepare
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install auditd and the SSH server and client
+      ansible.builtin.apt:
+        name: [auditd, openssh-server, openssh-client]
+        state: present
+        update_cache: true
+        install_recommends: false
+
+    - name: Make the directories of the stand-ins and the audit log
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop: [/var/lib/mail-stand-in, /var/log/audit]
+
+    - name: Install the stand-ins
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        mode: "0755"
+      loop:
+        - {src: sendmail, dest: /usr/sbin/sendmail}
+        - {src: audit-event, dest: /usr/local/bin/audit-event}
+
+    - name: Start the SSH server
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: started

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for sendmail: keeps each message, and fails while /var/lib/mail-stand-in/fail exists.
+[ ! -e /var/lib/mail-stand-in/fail ] || exit 1
+{ echo "Args: $*"; cat; echo "=== END ==="; } >>/var/lib/mail-stand-in/sent

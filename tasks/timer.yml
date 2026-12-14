@@ -1,0 +1,60 @@
+---
+# A script, a oneshot service that runs it and its timer, or the removal of all three.
+- name: "Set up {{ alerting_timer_name }}"
+  when: alerting_timer_enabled | bool
+  block:
+    - name: "Install the script {{ alerting_timer_name }}"
+      ansible.builtin.template:
+        src: "{{ alerting_timer_name }}.j2"
+        dest: "/usr/local/sbin/{{ alerting_timer_name }}"
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: "Install the units of {{ alerting_timer_name }}"
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ alerting_timer_name }}.{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [service, timer]
+      register: alerting_units
+
+    # With --check, units that aren't written yet can't be started.
+    - name: "Start the timer {{ alerting_timer_name }}"
+      ansible.builtin.systemd_service:
+        name: "{{ alerting_timer_name }}.timer"
+        enabled: true
+        state: "{{ 'restarted' if alerting_units is changed else 'started' }}"
+        daemon_reload: "{{ alerting_units is changed }}"
+      when: not (ansible_check_mode and alerting_units is changed)
+
+- name: "Remove {{ alerting_timer_name }}"
+  when: not alerting_timer_enabled | bool
+  block:
+    - name: "Look for the timer {{ alerting_timer_name }}"
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ alerting_timer_name }}.timer"
+      register: alerting_timer_unit
+
+    - name: "Stop the timer {{ alerting_timer_name }}"
+      ansible.builtin.systemd_service:
+        name: "{{ alerting_timer_name }}.timer"
+        enabled: false
+        state: stopped
+      when: alerting_timer_unit.stat.exists
+
+    - name: "Remove the files of {{ alerting_timer_name }}"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/etc/systemd/system/{{ alerting_timer_name }}.timer"
+        - "/etc/systemd/system/{{ alerting_timer_name }}.service"
+        - "/usr/local/sbin/{{ alerting_timer_name }}"
+
+    - name: "Forget the units of {{ alerting_timer_name }}"
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: alerting_timer_unit.stat.exists

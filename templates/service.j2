@@ -1,0 +1,7 @@
+# Managed by Ansible
+[Unit]
+Description={{ alerting_timer_description }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/{{ alerting_timer_name }}

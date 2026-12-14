@@ -1,0 +1,40 @@
+#!/bin/sh
+# Managed by Ansible. Mails the audit events recorded since the last check that carry one of the
+# keys. Changes made by playbook runs show up here too, with your login name.
+state=/var/lib/alerting
+checkpoint=$state/audit-checkpoint
+new=$(mktemp) || exit 1
+trap 'rm -f "$new"' EXIT
+
+# The first run only notes where the log ends.
+first=yes
+if [ -f "$checkpoint" ]; then
+    first=no
+    cp "$checkpoint" "$checkpoint.before"
+fi
+ausearch --input-logs --checkpoint "$checkpoint" --raw >"$new" 2>/dev/null
+rc=$?
+if [ "$rc" -ge 10 ]; then
+    # The log the checkpoint points into is gone: take everything from its time on.
+    ausearch --input-logs --checkpoint "$checkpoint" --start checkpoint --raw >"$new" 2>/dev/null
+    rc=$?
+fi
+# 1 means there is nothing new.
+if [ "$rc" -gt 1 ]; then
+    # A damaged checkpoint would fail every run: drop it, so that the next one starts over.
+    logger -t alert -p auth.err "ausearch failed with status $rc, starting over"
+    rm -f "$checkpoint"
+    exit 1
+fi
+[ "$first" = no ] && [ -s "$new" ] || exit 0
+
+# One search per key: of several -k options, ausearch uses only the last.
+out=$(for key in {{ alerting_audit_keys | join(' ') }}; do
+    ausearch -if "$new" -i -k "$key" 2>/dev/null
+done)
+[ -n "$out" ] || exit 0
+if ! printf '%s\n' "$out" | /usr/local/sbin/alert "Audit: security-relevant files changed"; then
+    # Keep the old place, so that the next run tries these events again.
+    cp "$checkpoint.before" "$checkpoint"
+    exit 1
+fi

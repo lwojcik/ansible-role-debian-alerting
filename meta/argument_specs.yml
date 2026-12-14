@@ -1,0 +1,68 @@
+---
+argument_specs:
+  main:
+    short_description: Alerts by email, a scheduled report, login mails and audit mails.
+    options:
+      alerting_to:
+        type: str
+        description: Who gets the mail.
+        default: root
+      alerting_from:
+        type: str
+        description: The sender. Empty leaves it to the mail relay.
+        default: ""
+      alerting_sendmail:
+        type: str
+        description: The command that sends the mail, with the sendmail options -i and -t.
+        default: /usr/sbin/sendmail
+      alerting_subject_prefix:
+        type: str
+        description: Start of every subject. Empty gives the hostname in brackets.
+        default: ""
+      alerting_max_lines:
+        type: int
+        description: Longer messages are cut.
+        default: 200
+      alerting_report_enabled:
+        type: bool
+        description: Send a summary of the server on a schedule.
+        default: true
+      alerting_report_calendar:
+        type: str
+        description: When, as a systemd calendar expression.
+        default: "Mon 08:00"
+      alerting_report_random_delay:
+        type: str
+        description: Spreads the send time over this long.
+        default: 30m
+      alerting_report_lines:
+        type: list
+        elements: dict
+        description: Extra lines of the report.
+        default: []
+        options:
+          label:
+            type: str
+            required: true
+            description: What the line is called.
+          command:
+            type: str
+            required: true
+            description: Shell command whose output fills the line. It runs as root.
+      alerting_login_enabled:
+        type: bool
+        description: Send a mail for every SSH login.
+        default: false
+      alerting_audit_enabled:
+        type: bool
+        description: Send a mail when auditd records new events with one of the keys.
+        default: false
+      alerting_audit_calendar:
+        type: str
+        description: How often to check, as a systemd calendar expression.
+        default: "*:0/15"
+      alerting_audit_keys:
+        type: list
+        elements: str
+        description: Audit rule keys to report.
+        default: [identity, sudoers, sshd, cron, systemd]

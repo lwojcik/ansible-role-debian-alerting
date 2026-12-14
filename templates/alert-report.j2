@@ -1,0 +1,18 @@
+#!/bin/sh
+# Managed by Ansible. A summary of the server: if it stops arriving, something is wrong.
+line() { printf '%-24s %s\n' "$1:" "$2"; }
+{
+  line "Uptime" "$(uptime -p)"
+  line "Reboot required" "$([ -f /var/run/reboot-required ] && echo yes || echo no)"
+  line "Disk used" "$(df -h / | awk 'NR==2 {print $5 " of " $2}')"
+  line "Pending updates" "$(apt list --upgradable 2>/dev/null | grep -c upgradable)"
+{% for item in alerting_report_lines %}
+  value=$( {
+{{ item.command }}
+  } 2>/dev/null )
+  line {{ item.label | quote }} "$value"
+{% endfor %}
+  echo
+  echo "Failed systemd units:"
+  systemctl --failed --no-legend --plain || true
+} | /usr/local/sbin/alert "Report"

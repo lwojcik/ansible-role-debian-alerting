@@ -1,0 +1,25 @@
+---
+# Who gets the mail, and the sender. An empty sender leaves it to the mail relay.
+alerting_to: root
+alerting_from: ""
+# The command that sends the mail, with the sendmail options -i and -t.
+alerting_sendmail: /usr/sbin/sendmail
+# Start of every subject. Empty gives the server's hostname in brackets.
+alerting_subject_prefix: ""
+# Longer messages are cut.
+alerting_max_lines: 200
+
+# A summary of the server, sent on a schedule.
+alerting_report_enabled: true
+alerting_report_calendar: "Mon 08:00"
+alerting_report_random_delay: 30m
+# Extra lines of the report: a list of {label, command}. The commands run as root.
+alerting_report_lines: []
+
+# A mail for every SSH login.
+alerting_login_enabled: false
+
+# A mail when auditd records new events with one of these keys. Needs auditd and rules that set them.
+alerting_audit_enabled: false
+alerting_audit_calendar: "*:0/15"
+alerting_audit_keys: [identity, sudoers, sshd, cron, systemd]

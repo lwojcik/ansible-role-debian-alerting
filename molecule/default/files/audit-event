@@ -1,0 +1,8 @@
+#!/bin/sh
+# Usage: audit-event <serial> <key>. Writes a made-up event: auditd cannot run in a container.
+stamp="$(date +%s).000:$1"
+{
+    printf 'type=SYSCALL msg=audit(%s): arch=c000003e syscall=257 success=yes exit=3 a0=1 a1=2 a2=3 a3=4 items=1 ppid=1 pid=%s auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=1 comm="vi" exe="/usr/bin/vi" subj=unconfined key="%s"\n' "$stamp" "$1" "$2"
+    printf 'type=PATH msg=audit(%s): item=0 name="/etc/%s" inode=1 dev=fe:00 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL\n' "$stamp" "$2"
+    printf 'type=PROCTITLE msg=audit(%s): proctitle="vi"\n' "$stamp"
+} >>/var/log/audit/audit.log

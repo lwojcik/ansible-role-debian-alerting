@@ -1,0 +1,11 @@
+---
+alerting_to: admin@example.com
+alerting_report_lines:
+  - {label: Answer, command: echo 42}
+  - label: "Two lines"
+    command: |
+      # a comment on its own line
+      printf 'first\n' | tr '[:lower:]' '[:upper:]'
+  - {label: Broken, command: /nonexistent}
+alerting_login_enabled: true
+alerting_audit_enabled: true

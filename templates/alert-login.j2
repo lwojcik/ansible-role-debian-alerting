@@ -1,0 +1,15 @@
+#!/bin/sh
+# Managed by Ansible. Run by sshd's PAM stack (pam_exec) when a session opens.
+# The send runs detached, so that a slow mail server never delays the login.
+[ "${PAM_TYPE:-}" = open_session ] || exit 0
+[ "${PAM_SERVICE:-}" = sshd ] || exit 0
+user=$(printf '%s' "${PAM_USER:-unknown}" | tr -d '\r\n')
+from=$(printf '%s' "${PAM_RHOST:-unknown}" | tr -d '\r\n')
+tty=$(printf '%s' "${PAM_TTY:-none}" | tr -d '\r\n')
+setsid /usr/local/sbin/alert "SSH login: $user from $from" \
+    "User:   $user
+From:   $from
+TTY:    $tty
+Time:   $(date -R)
+Host:   $(hostname)" >/dev/null 2>&1 </dev/null &
+exit 0

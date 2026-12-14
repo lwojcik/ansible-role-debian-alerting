@@ -1,0 +1,13 @@
+# Managed by Ansible
+[Unit]
+Description={{ alerting_timer_description }}
+
+[Timer]
+OnCalendar={{ alerting_timer_calendar }}
+{% if alerting_timer_random_delay | length > 0 %}
+RandomizedDelaySec={{ alerting_timer_random_delay }}
+{% endif %}
+Persistent=true
+
+[Install]
+WantedBy=timers.target
